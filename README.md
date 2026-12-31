@@ -4,7 +4,7 @@ Show the signed-in Kiro account's monthly credits, remaining balance, reset date
 
 ## Install on the daemon host
 
-Tested on Linux with Paseo 0.23.2 and Kiro CLI 3.14.0. Requires `/usr/bin/tmux`, `/usr/bin/timeout` and a signed-in `~/.local/bin/kiro-cli` under the daemon user.
+Tested on Linux with Paseo 0.23.2, Node.js 22 and Kiro CLI 3.14.0, using an IAM Identity Center login. Requires a signed-in `~/.local/bin/kiro-cli` under the daemon user.
 
 ```sh
 git clone https://github.com/KINGFIOX/paseo-kiro-usage.git
@@ -12,6 +12,12 @@ paseo plugin install "$PWD/paseo-kiro-usage"
 paseo usage inspect kiro:default --refresh
 ```
 
-The plugin opens Kiro in a temporary workspace with a dedicated tmux socket, sends `/usage` at the interactive prompt, then removes the workspace. It relies on the English V3 interface. If a refresh fails, check `/usage` interactively. The reset date is displayed as midnight UTC because Kiro reports only a date.
+## How it works
 
-The plugin uses the existing CLI login. Anyone with access to the host's Paseo usage reports may see the plan and balances.
+The plugin reads the access token and profile ARN that Kiro CLI stores in `~/.local/share/kiro-cli/data.sqlite3`, opening the database read-only. It calls the same `AmazonCodeWhispererService.GetUsageLimits` operation that Kiro CLI uses for `/usage`, at `https://q.<region>.amazonaws.com/`. The request does not consume credits.
+
+The plugin never writes credentials. When the access token is within a minute of expiry, or the API rejects it, the plugin runs `kiro-cli whoami` so Kiro CLI refreshes and saves its own token, then retries once. If that fails, run `kiro-cli login`.
+
+`GetUsageLimits` is an undocumented AWS API and may change. Requests use the daemon's proxy environment, like other Paseo usage sources.
+
+Anyone with access to the host's Paseo usage reports may see the plan and balances.
